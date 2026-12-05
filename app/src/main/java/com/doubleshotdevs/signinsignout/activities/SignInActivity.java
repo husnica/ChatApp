@@ -12,7 +12,7 @@ import com.doubleshotdevs.signinsignout.MainActivity;
 import com.doubleshotdevs.signinsignout.databinding.ActivitySignInBinding;
 import com.doubleshotdevs.signinsignout.utilities.Constants;
 import com.doubleshotdevs.signinsignout.utilities.PreferenceManager;
-import com.google.firebase.firestore.DocumentSnapshot;
+import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.util.HashMap;
@@ -49,31 +49,36 @@ public class SignInActivity extends AppCompatActivity {
     }
     private void SignIn() {
         loading( true);
+        FirebaseAuth auth = FirebaseAuth.getInstance();
         FirebaseFirestore database = FirebaseFirestore.getInstance();
 
-        database.collection(Constants.KEY_COLLECTION_USERS)
-                .whereEqualTo(Constants.KEY_EMAIL, binding.inputEmail.getText().toString())
-                .whereEqualTo(Constants.KEY_PASSWORD, binding.inputPassword.getText().toString())
-                .get()
-                .addOnCompleteListener(task -> {
-                    if(task.isSuccessful() && task.getResult()!=null && task.getResult().getDocuments().size()>0){
-                        DocumentSnapshot documentSnapshot = task.getResult().getDocuments().get(0);
+        auth.signInWithEmailAndPassword(
+                        binding.inputEmail.getText().toString().trim(),
+                        binding.inputPassword.getText().toString())
+                .addOnSuccessListener(authResult -> {
+                    String userId = authResult.getUser().getUid();
+                    database.collection(Constants.KEY_COLLECTION_USERS)
+                            .document(userId)
+                            .get()
+                            .addOnSuccessListener(documentSnapshot -> {
+                                preferenceManager.putBoolean(Constants.KEY_IS_SIGNED_IN,true);
+                                preferenceManager.putString(Constants.KEY_USER_ID,userId);
+                                preferenceManager.putString(Constants.KEY_FIRST_NAME,documentSnapshot.getString(Constants.KEY_FIRST_NAME));
+                                preferenceManager.putString(Constants.KEY_IMAGE,documentSnapshot.getString(Constants.KEY_IMAGE));
 
-                        preferenceManager.putBoolean(Constants.KEY_IS_SIGNED_IN,true);
-                        preferenceManager.putString(Constants.KEY_USER_ID,documentSnapshot.getId());
-                        preferenceManager.putString(Constants.KEY_FIRST_NAME,documentSnapshot.getString(Constants.KEY_FIRST_NAME));
-                        preferenceManager.putString(Constants.KEY_IMAGE,documentSnapshot.getString(Constants.KEY_IMAGE));
-
-                        showToast("Sign in successful");
-                        Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                        startActivity(intent);
-
-                    }
-                    else{
-                        loading(false);
-                        showToast("Unable to Sign in");
-                    }
+                                showToast("Sign in successful");
+                                Intent intent = new Intent(getApplicationContext(), MainActivity.class);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                                startActivity(intent);
+                            })
+                            .addOnFailureListener(exception -> {
+                                loading(false);
+                                showToast("Unable to load your profile");
+                            });
+                })
+                .addOnFailureListener(exception -> {
+                    loading(false);
+                    showToast("Unable to Sign in");
                 });
     }
 

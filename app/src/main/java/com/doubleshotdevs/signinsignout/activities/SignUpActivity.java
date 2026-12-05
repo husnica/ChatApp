@@ -25,6 +25,7 @@ import com.doubleshotdevs.signinsignout.databinding.ActivitySignInBinding;
 import com.doubleshotdevs.signinsignout.databinding.ActivitySignUpBinding;
 import com.doubleshotdevs.signinsignout.utilities.Constants;
 import com.doubleshotdevs.signinsignout.utilities.PreferenceManager;
+import com.google.firebase.auth.FirebaseAuth;
 import com.google.firebase.firestore.FirebaseFirestore;
 
 import java.io.ByteArrayInputStream;
@@ -87,32 +88,46 @@ public class SignUpActivity extends AppCompatActivity {
         // check loading
         loading(true);
 
-        // Post to Firebase
+        // Create the account with Firebase Authentication
+        FirebaseAuth auth = FirebaseAuth.getInstance();
         FirebaseFirestore database = FirebaseFirestore.getInstance();
-        HashMap<String,String> user = new HashMap<>();
-        user.put(Constants.KEY_FIRST_NAME, binding.inputFirstName.getText().toString());
-        user.put(Constants.KEY_LAST_NAME, binding.inputLastName.getText().toString());
-        user.put(Constants.KEY_EMAIL, binding.inputEmail.getText().toString());
-        user.put(Constants.KEY_PASSWORD, binding.inputPassword.getText().toString());
 
-user.put(Constants.KEY_IMAGE,encodeImage);
+        auth.createUserWithEmailAndPassword(
+                        binding.inputEmail.getText().toString().trim(),
+                        binding.inputPassword.getText().toString())
+                .addOnSuccessListener(authResult -> {
+                    String userId = authResult.getUser().getUid();
 
-database.collection(Constants.KEY_COLLECTION_USERS)
-        .add(user)
-        .addOnSuccessListener(documentReference -> {
+                    // Save the profile to Firestore (no password)
+                    HashMap<String,String> user = new HashMap<>();
+                    user.put(Constants.KEY_FIRST_NAME, binding.inputFirstName.getText().toString());
+                    user.put(Constants.KEY_LAST_NAME, binding.inputLastName.getText().toString());
+                    user.put(Constants.KEY_EMAIL, binding.inputEmail.getText().toString().trim());
+                    user.put(Constants.KEY_IMAGE,encodeImage);
 
-            preferenceManager.putBoolean(Constants.KEY_IS_SIGNED_IN, true);
-            preferenceManager.putString(Constants.KEY_FIRST_NAME, binding.inputFirstName.getText().toString());
-            preferenceManager.putString(Constants.KEY_IMAGE,encodeImage);
+                    database.collection(Constants.KEY_COLLECTION_USERS)
+                            .document(userId)
+                            .set(user)
+                            .addOnSuccessListener(unused -> {
 
-            Intent intent = new Intent(getApplicationContext(), MainActivity.class);
-            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-            startActivity(intent);
+                                preferenceManager.putBoolean(Constants.KEY_IS_SIGNED_IN, true);
+                                preferenceManager.putString(Constants.KEY_USER_ID, userId);
+                                preferenceManager.putString(Constants.KEY_FIRST_NAME, binding.inputFirstName.getText().toString());
+                                preferenceManager.putString(Constants.KEY_IMAGE,encodeImage);
 
-        }).addOnFailureListener(exception -> {
-            loading(false);
-            showToast(exception.getMessage());
-        });
+                                Intent intent = new Intent(getApplicationContext(), MainActivity.class);
+                                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                                startActivity(intent);
+
+                            }).addOnFailureListener(exception -> {
+                                loading(false);
+                                showToast(exception.getMessage());
+                            });
+                })
+                .addOnFailureListener(exception -> {
+                    loading(false);
+                    showToast(exception.getMessage());
+                });
 
     }
 
@@ -167,6 +182,9 @@ database.collection(Constants.KEY_COLLECTION_USERS)
             return false;
         } else if (binding.inputPassword.getText().toString().trim().isEmpty()) {
             showToast("Please Enter your Password");
+            return false;
+        } else if (binding.inputPassword.getText().toString().length() < 6) {
+            showToast("Password must be at least 6 characters");
             return false;
         } else if (binding.inputConfirmPassword.getText().toString().trim().isEmpty()) {
             showToast("Please confirm your Password");
